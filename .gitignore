@@ -1,1 +1,4 @@
 *.class
+.venv/
+__pycache__/
+~$*

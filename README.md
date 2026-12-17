@@ -49,6 +49,11 @@ Open this folder in VS Code and use the Claude Code extension's terminal
   (+3 days).
 - `/review` — lists every question whose `next_review` date is today or
   earlier, so you can re-solve it from memory and push the date out again.
+- `/dsa` (or just ask "give me a DSA question") — picks the next problem
+  from `plans/SDE2-DSA-plan.xlsx`, and marks it Done (or In progress, or
+  Revise=Yes) in the sheet once you say how it went. `/dsa stats` shows
+  progress. The sheet is edited with `scripts/dsa_sheet.py`, which needs the
+  local venv: `python3 -m venv .venv && .venv/bin/pip install openpyxl`.
 
 Why do this in VS Code / Claude Code instead of here: this is a real,
 git-tracked project folder meant to persist indefinitely — Claude Code in
