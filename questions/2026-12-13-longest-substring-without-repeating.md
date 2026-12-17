@@ -5,6 +5,7 @@ pattern: sliding-window
 companies: Amazon, Microsoft, Bloomberg, Adobe, Meta
 status: open
 next_review: 2026-12-16
+solution: ../solutions/LongestSubstringWithoutRepeating.java
 ---
 
 ## Question

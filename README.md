@@ -9,9 +9,15 @@ question, write your solution, and get a short "ticket" to revisit it later
 ```
 questions/           one markdown file per question
   2026-12-17-example-question.md
+solutions/            runnable .java files for DSA questions
 INDEX.md              auto-sortable table of every question + review status
 .claude/commands/     Claude Code slash commands (see below)
 ```
+
+Every DSA question's markdown has the code inline too, but the matching
+file in `solutions/` is the real, compilable version (frontmatter's
+`solution:` field links the two) — e.g. `javac solutions/LRUCache.java &&
+java -cp solutions LRUCache`.
 
 Each question file looks like:
 

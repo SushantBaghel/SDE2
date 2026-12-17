@@ -5,6 +5,7 @@ pattern: heap / divide-and-conquer / linked-list
 companies: Google, Amazon, Microsoft, Flipkart, Walmart
 status: open
 next_review: 2026-12-17
+solution: ../solutions/MergeKSortedLists.java
 ---
 
 ## Question

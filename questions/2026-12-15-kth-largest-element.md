@@ -5,6 +5,7 @@ pattern: heap / quickselect
 companies: Facebook/Meta, Amazon, Flipkart, Oracle
 status: open
 next_review: 2026-12-18
+solution: ../solutions/KthLargestElement.java
 ---
 
 ## Question

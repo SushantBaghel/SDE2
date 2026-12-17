@@ -5,6 +5,7 @@ pattern: graph-traversal (dfs/bfs) / union-find
 companies: Amazon, Microsoft, Google, Flipkart, Zoho
 status: open
 next_review: 2026-12-19
+solution: ../solutions/NumberOfIslands.java
 ---
 
 ## Question

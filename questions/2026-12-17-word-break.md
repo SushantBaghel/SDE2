@@ -5,6 +5,7 @@ pattern: dynamic-programming (1D)
 companies: Amazon, Google, Microsoft, Adobe
 status: open
 next_review: 2026-12-20
+solution: ../solutions/WordBreak.java
 ---
 
 ## Question
