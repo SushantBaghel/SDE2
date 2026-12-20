@@ -1,4 +1,37 @@
+# Build output
 *.class
+out/
+build/
+
+# Python
 .venv/
 __pycache__/
+*.pyc
+
+# Excel lock files (sheet open in Excel)
 ~$*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+
+# Claude Code: personal settings stay local (commands in .claude/commands are shared)
+.claude/settings.local.json
+
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*
+*.secret
