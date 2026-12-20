@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DSA plan</title>
-<meta name="claude:search" content="A read-only, searchable list of the problems in an SDE2 DSA practice plan, sized for a phone. Search by problem name or company, filter by status, level and topic, and see each problem's planned date, difficulty, companies and source list. Works like a pocket version of a LeetCode study sheet.">
+<meta name="claude:search" content="A read-only, searchable and editable list of the problems in an SDE2 DSA practice plan, sized for a phone. Search by problem name or company, filter by status, level and topic, and see each problem's planned date, difficulty, companies and source list. Status, revise flag and notes can be changed from the phone. Works like a pocket version of a LeetCode study sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
 <style>
@@ -54,6 +54,18 @@ details{margin:28px 0 40px;border-top:1px solid var(--rule);padding-top:12px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details li{border:0;padding:6px 0;font-size:15px}
 footer{font-size:13px;color:var(--mute);padding-bottom:max(24px,env(safe-area-inset-bottom,0px))}
+.ed{margin-top:10px;padding:12px;background:var(--panel);border-radius:8px;display:grid;gap:10px}
+.ed label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.ed select,.ed textarea{background:var(--bg)}
+textarea{font:inherit;font-size:16px;color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:8px 12px;min-height:72px;width:100%;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer}
+.btn.go{background:var(--slate);border-color:var(--slate);color:var(--bg)}
+.btn.sm{min-height:40px;font-weight:500;font-size:14px;margin-top:8px}
+.btn:disabled{opacity:.5}
+.tag.ph{background:var(--red);color:#fff}
+.msg{font-size:14px;color:var(--red);margin:0}
+.sync{font-size:13px;color:var(--mute);margin:-6px 0 14px}
 </style>
 </head>
 <body>
@@ -67,6 +79,7 @@ footer{font-size:13px;color:var(--mute);padding-bottom:max(24px,env(safe-area-in
 <div><b id="nRev">0</b><span>to revise</span></div>
 </div>
 <div class="bar"><i id="bar" style="width:0"></i></div>
+<p class="sync" id="sync">Connecting to save edits…</p>
 </header>
 <div class="tools">
 <input id="q" type="search" placeholder="Search problem, topic or company" autocomplete="off" aria-label="Search">
@@ -89,48 +102,74 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const t = new Date(); const today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
 const day = s => { if (!s) return null; const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
 const fmt = s => { const d = day(s); return d ? d.toLocaleDateString(undefined, {day:"numeric", month:"short"}) : ""; };
+const STAT = ["To do", "In progress", "Done"];
+
+// Each plan row gets a stable id; edits saved from the phone sit on top of the sheet's values.
+D.rows.forEach(r => {
+  r.id = (r.tab === "Additions" ? "a-" : r.tab === "Plan" ? "p-" : "d-") + r.p.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  r.s0 = r.s; r.r0 = r.r;
+});
 const plan = D.rows.filter(r => r.tab !== "Already done");
+let edits = {}, db = null, open = null, busy = false, err = "";
+const ap = () => D.rows.forEach(r => { const e = edits[r.id]; r.s = e?.s || r.s0; r.r = e?.r || r.r0; r.pn = e?.n || ""; r.ed = !!e; });
+
 const late = r => r.tab !== "Already done" && r.s !== "Done" && day(r.d) < today;
 const views = [
   ["next", "Up next", r => r.tab !== "Already done" && r.s !== "Done"],
   ["late", "Behind", late],
   ["rev", "Revise", r => r.r === "Yes"],
   ["done", "Done", r => r.s === "Done"],
+  ["phone", "Changed here", r => r.ed],
   ["all", "All", () => true],
 ];
 let view = "next";
 try { view = localStorage.getItem("dsa-view") || view; } catch (e) {}
 if (!views.some(v => v[0] === view)) view = "next";
 
-const done = plan.filter(r => r.s === "Done").length;
-$("nDone").textContent = done;
-$("nTotal").textContent = plan.length;
-$("nBehind").textContent = plan.filter(late).length;
-$("nRev").textContent = plan.filter(r => r.r === "Yes").length;
-$("bar").style.width = (plan.length ? 100 * done / plan.length : 0) + "%";
-$("sub").textContent = `Problems from the SDE2 plan sheet, read-only. Copied from the sheet on ${fmt(D.built)}.`;
+const nums = () => {
+  const done = plan.filter(r => r.s === "Done").length;
+  $("nDone").textContent = done;
+  $("nTotal").textContent = plan.length;
+  $("nBehind").textContent = plan.filter(late).length;
+  $("nRev").textContent = plan.filter(r => r.r === "Yes").length;
+  $("bar").style.width = (plan.length ? 100 * done / plan.length : 0) + "%";
+};
+$("sub").textContent = `Problems from the SDE2 plan sheet. Copied from the sheet on ${fmt(D.built)}; tap Update on a problem to change it.`;
 [...new Set(D.rows.map(r => r.t).filter(Boolean))].sort().forEach(x => $("topic").insertAdjacentHTML("beforeend", `<option>${esc(x)}</option>`));
 $("rules").innerHTML = D.rules.map(x => `<li>${esc(x)}</li>`).join("");
-$("foot").textContent = "Update progress in the sheet with Claude Code; this page is rebuilt from it.";
+$("foot").textContent = "Changes made here are saved online and written into the Excel sheet the next time Claude Code syncs them. Problems from the Already done tab can't be changed here.";
 
 const drawChips = () => $("chips").innerHTML = views.map(([k, label, f]) =>
+  (k === "phone" && !D.rows.some(f)) ? "" :
   `<button type="button" data-v="${k}" aria-pressed="${k === view}">${label} ${D.rows.filter(f).length}</button>`).join("");
 
 const link = p => "https://leetcode.com/problemset/?search=" + encodeURIComponent(p);
+const opt = (list, v) => list.map(([val, lab]) => `<option value="${esc(val)}"${val === v ? " selected" : ""}>${esc(lab)}</option>`).join("");
+const editor = r => `<form class="ed" data-id="${esc(r.id)}">
+<label>Status<select id="e-s">${opt(STAT.map(x => [x, x]), r.s)}</select></label>
+<label>Revise<select id="e-r">${opt([["", "Not set"], ["Yes", "Yes, redo on Sunday"], ["No", "No"]], r.r)}</select></label>
+<label>Note to add to the sheet<textarea id="e-n" placeholder="e.g. needed hint for the two-pointer step">${esc(r.pn)}</textarea></label>
+${err ? `<p class="msg">${esc(err)}</p>` : ""}
+<div class="btns"><button class="btn go" type="submit"${busy ? " disabled" : ""}>${busy ? "Saving…" : "Save"}</button><button class="btn" type="button" data-a="close">Cancel</button>${r.ed ? `<button class="btn" type="button" data-a="undo"${busy ? " disabled" : ""}>Undo my change</button>` : ""}</div>
+</form>`;
+
 let shown = [];
 const draw = () => {
   const q = $("q").value.trim().toLowerCase(), tp = $("topic").value, lv = $("level").value;
   const f = views.find(v => v[0] === view)[2];
-  shown = D.rows.filter(r => f(r) && (!tp || r.t === tp) && (!lv || r.l === lv) &&
-    (!q || [r.p, r.t, r.a, r.li, r.n].join(" ").toLowerCase().includes(q)));
+  shown = D.rows.filter(r => r.id === open || (f(r) && (!tp || r.t === tp) && (!lv || r.l === lv) &&
+    (!q || [r.p, r.t, r.a, r.li, r.n, r.pn].join(" ").toLowerCase().includes(q))));
   shown.sort((a, b) => view === "done" ? b.d.localeCompare(a.d) : (a.s !== "In progress") - (b.s !== "In progress") || a.d.localeCompare(b.d));
   $("count").textContent = `${shown.length} problem${shown.length === 1 ? "" : "s"}`;
   $("list").innerHTML = shown.length ? shown.map(r => `<li>
 <div class="top"><span class="name"><a href="${link(r.p)}" target="_blank" rel="noopener">${esc(r.p)}</a></span><span class="date${late(r) ? " late" : ""}">${r.tab === "Already done" ? "solved " : ""}${esc(fmt(r.d))}</span></div>
-<div class="tags"><span class="tag ${esc(r.l)}">${esc(r.l)}</span><span class="tag">${esc(r.t)}</span><span class="tag st-${esc(r.s.split(" ")[0])}">${esc(r.s)}</span>${r.r === "Yes" ? '<span class="tag">Revise</span>' : ""}${r.tab === "Additions" ? '<span class="tag">Additions</span>' : ""}</div>
-<p class="meta">${r.a ? `<b>Asked at</b> ${esc(r.a)}` : ""}${r.li ? ` · ${esc(r.li)}` : ""}</p>${r.n ? `<p class="meta"><b>Notes</b> ${esc(r.n)}</p>` : ""}
+<div class="tags"><span class="tag ${esc(r.l)}">${esc(r.l)}</span><span class="tag">${esc(r.t)}</span><span class="tag st-${esc(r.s.split(" ")[0])}">${esc(r.s)}</span>${r.r === "Yes" ? '<span class="tag">Revise</span>' : ""}${r.tab === "Additions" ? '<span class="tag">Additions</span>' : ""}${r.ed ? '<span class="tag ph">Changed here</span>' : ""}</div>
+<p class="meta">${r.a ? `<b>Asked at</b> ${esc(r.a)}` : ""}${r.li ? ` · ${esc(r.li)}` : ""}</p>${r.n ? `<p class="meta"><b>Notes</b> ${esc(r.n)}</p>` : ""}${r.pn ? `<p class="meta"><b>New note</b> ${esc(r.pn)}</p>` : ""}
+${r.id === open ? editor(r) : (r.tab !== "Already done" && db ? `<button class="btn sm" type="button" data-a="open" data-id="${esc(r.id)}">Update</button>` : "")}
 </li>`).join("") : `<li class="empty">No problems match. Clear the search or pick another filter.</li>`;
+  if (open) window.claude?.hot?.snapshot?.(() => ({open}));
 };
+const all = () => { ap(); nums(); drawChips(); draw(); };
 
 $("chips").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -138,9 +177,55 @@ $("chips").addEventListener("click", e => {
   drawChips(); draw();
 });
 ["q", "topic", "level"].forEach(id => $(id).addEventListener("input", draw));
+
+const save = async (id, data) => {
+  busy = true; err = ""; draw();
+  try {
+    const ref = db.doc("edits/" + id);
+    if (data) await ref.set(data); else await ref.delete();
+    if (data) edits[id] = data; else delete edits[id];
+    open = null;
+  } catch (e) {
+    err = "Couldn't save. Check your connection and try again.";
+  }
+  busy = false; all();
+};
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const a = b.dataset.a;
+  if (a === "open") { open = b.dataset.id; err = ""; draw(); $("e-s")?.focus(); }
+  else if (a === "close") { open = null; err = ""; draw(); }
+  else if (a === "undo" && open) save(open, null);
+});
+$("list").addEventListener("submit", e => {
+  e.preventDefault();
+  const r = D.rows.find(x => x.id === open); if (!r || busy) return;
+  const s = $("e-s").value, rv = $("e-r").value, n = $("e-n").value.trim();
+  if (s === r.s0 && rv === (r.r0 || "") && !n) { save(r.id, null); return; }
+  save(r.id, {p: r.p, tab: r.tab, s, r: rv, n, at: new Date().toISOString()});
+});
+
 addEventListener("claude:export", e => e.detail.setRows("#list", D.rows.map(r => ({
-  Planned: r.d, Problem: r.p, Level: r.l, Status: r.s, Topic: r.t, "Asked at": r.a, List: r.li, Revise: r.r, Notes: r.n, Tab: r.tab, LeetCode: link(r.p)}))));
-drawChips(); draw();
+  Planned: r.d, Problem: r.p, Level: r.l, Status: r.s, Topic: r.t, "Asked at": r.a, List: r.li, Revise: r.r, Notes: r.n, "New note": r.pn, Tab: r.tab, LeetCode: link(r.p)}))));
+
+all();
+
+// Connect to the page's database; the list works without it, read-only.
+const sync = $("sync");
+const timer = setTimeout(() => { if (!db) sync.textContent = "Can't reach the save service right now, so the list is read-only. Try again when you have signal."; }, 10000);
+(async () => {
+  const c = window.claude?.use ? await window.claude.use("db") : null;
+  if (!c) { clearTimeout(timer); sync.textContent = "Read-only here: open this page in Claude while signed in to make changes."; return; }
+  c.collection("edits").onSnapshot(snap => {
+    clearTimeout(timer);
+    db = c; edits = {};
+    snap.docs.forEach(d => { edits[d.id] = d.data(); });
+    const n = Object.keys(edits).length;
+    sync.textContent = n ? `${n} change${n === 1 ? "" : "s"} made here, waiting to be written into the sheet by Claude Code.` : "Changes you make here are saved online and synced into the sheet later.";
+    if (!open) all(); else { ap(); nums(); drawChips(); }
+  }, () => { clearTimeout(timer); sync.textContent = "Couldn't load saved changes, so the list is read-only for now."; });
+})();
+window.claude?.hot?.ready?.(d => { if (d?.open) { open = d.open; draw(); } });
 }
 </script>
 </body>
